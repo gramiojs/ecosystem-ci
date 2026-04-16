@@ -1,0 +1,16 @@
+name: Ecosystem CI (Triggered)
+
+on:
+  repository_dispatch:
+    types: [ecosystem-ci]
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    uses: ./.github/workflows/ecosystem-ci.yml
+    with:
+      mode: from-source
+      package: ${{ github.event.client_payload.package }}
+      ref: ${{ github.event.client_payload.ref || 'main' }}

@@ -1,0 +1,9 @@
+node_modules/
+.work/
+result.json
+results.json
+results/
+report.md
+bun.lock
+dist/
+*.tsbuildinfo

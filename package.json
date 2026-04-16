@@ -1,0 +1,35 @@
+{
+	"name": "@gramio/ecosystem-ci",
+	"private": true,
+	"type": "module",
+	"version": "0.1.0",
+	"description": "Cross-package compatibility testing for the GramIO ecosystem",
+	"scripts": {
+		"ci": "bun run src/ecosystem-ci.ts",
+		"report": "bun run src/reporter.ts",
+		"test:flows": "bun test flows/",
+		"type": "tsc --noEmit",
+		"lint": "bunx @biomejs/biome check ./src ./flows ./suites"
+	},
+	"dependencies": {
+		"gramio": "latest",
+		"@gramio/callback-data": "latest",
+		"@gramio/composer": "latest",
+		"@gramio/contexts": "latest",
+		"@gramio/files": "latest",
+		"@gramio/format": "latest",
+		"@gramio/keyboards": "latest",
+		"@gramio/types": "latest",
+		"@gramio/test": "latest",
+		"@gramio/session": "latest",
+		"@gramio/scenes": "latest",
+		"@gramio/auto-answer-callback-query": "latest",
+		"@gramio/i18n": "latest",
+		"@gramio/storage": "latest"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.4.4",
+		"@types/bun": "^1.3.9",
+		"typescript": "^5.9.3"
+	}
+}

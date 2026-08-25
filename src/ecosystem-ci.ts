@@ -46,6 +46,22 @@ function resolveMatrix(mode: CIMode, pkg?: string): string[] {
 }
 
 /**
+ * Force only the GramIO dependencies declared by a suite onto their published
+ * latest versions. This bypasses stale repository lockfiles without updating
+ * unrelated tooling dependencies.
+ */
+function latestPublishedOverrides(
+	pkgInfo: (typeof packages)[string],
+): Record<string, string> {
+	return Object.fromEntries(
+		[...new Set([...pkgInfo.deps, ...pkgInfo.peerDeps])].map((name) => [
+			name,
+			"latest",
+		]),
+	);
+}
+
+/**
  * Build overrides for from-source mode.
  * Clones and builds the trigger package, returns file:// overrides.
  */
@@ -61,9 +77,7 @@ async function buildOverrides(
 	console.log(`\n== Building ${pkg} from source (ref: ${ref}) ==`);
 
 	const repoDir = await cloneRepo(pkgInfo.repo, ref);
-	const packageDir = pkgInfo.dir
-		? path.join(repoDir, pkgInfo.dir)
-		: repoDir;
+	const packageDir = pkgInfo.dir ? path.join(repoDir, pkgInfo.dir) : repoDir;
 
 	await buildFromSource(packageDir, pkgInfo.build);
 
@@ -101,10 +115,14 @@ async function main() {
 				process.exit(1);
 			}
 
-			let overrides: Record<string, string> = {};
+			let sourceOverrides: Record<string, string> = {};
 			if (args.mode === "from-source" && args.package) {
-				overrides = await buildOverrides(args.package, args.ref);
+				sourceOverrides = await buildOverrides(args.package, args.ref);
 			}
+			const overrides = {
+				...latestPublishedOverrides(pkgInfo),
+				...sourceOverrides,
+			};
 
 			const options: RunOptions = {
 				mode: args.mode,
@@ -117,7 +135,7 @@ async function main() {
 				{
 					repo: pkgInfo.repo,
 					dir: pkgInfo.dir,
-					branch: "main",
+					branch: pkgInfo.branch ?? "main",
 					overrides: options.overrides,
 					build: pkgInfo.build,
 					typeCheck: pkgInfo.typeCheck,
@@ -143,10 +161,10 @@ async function main() {
 
 		case "run-all": {
 			const suites = resolveMatrix(args.mode, args.package);
-			let overrides: Record<string, string> = {};
+			let sourceOverrides: Record<string, string> = {};
 
 			if (args.mode === "from-source" && args.package) {
-				overrides = await buildOverrides(args.package, args.ref);
+				sourceOverrides = await buildOverrides(args.package, args.ref);
 			}
 
 			const results: SuiteResult[] = [];
@@ -155,12 +173,17 @@ async function main() {
 				const pkgInfo = packages[suiteName];
 				if (!pkgInfo) continue;
 
+				const suiteOverrides = {
+					...latestPublishedOverrides(pkgInfo),
+					...sourceOverrides,
+				};
+
 				const result = await runInRepo(
 					{
 						repo: pkgInfo.repo,
 						dir: pkgInfo.dir,
-						branch: "main",
-						overrides,
+						branch: pkgInfo.branch ?? "main",
+						overrides: suiteOverrides,
 						build: pkgInfo.build,
 						typeCheck: pkgInfo.typeCheck,
 						test: pkgInfo.test,
@@ -171,7 +194,9 @@ async function main() {
 			}
 
 			await writeFile("results.json", JSON.stringify(results, null, 2));
-			console.log(`\n${results.length} suites completed. Results in results.json`);
+			console.log(
+				`\n${results.length} suites completed. Results in results.json`,
+			);
 
 			const failed = results.some(
 				(r) =>

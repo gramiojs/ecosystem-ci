@@ -1,8 +1,12 @@
+export type CommandConfig = string | string[];
+
 export interface PackageInfo {
 	/** npm package name */
 	name: string;
 	/** GitHub repo in "owner/repo" format */
 	repo: string;
+	/** Repository branch to clone for compatibility suites (default: main). */
+	branch?: string;
 	/** For monorepos: path within the repo to the package directory */
 	dir?: string;
 	/** Dependency layer (0-4). Determines test execution order. */
@@ -12,11 +16,11 @@ export interface PackageInfo {
 	/** @gramio/* packages this peer-depends on */
 	peerDeps: string[];
 	/** Build command (default: "bunx pkgroll") */
-	build?: string;
+	build?: CommandConfig;
 	/** Type-check command or false to skip (default: "bunx tsc --noEmit") */
-	typeCheck?: string | false;
+	typeCheck?: CommandConfig | false;
 	/** Test command or false to skip (default: "bun test") */
-	test?: string | false;
+	test?: CommandConfig | false;
 	/** Whether this package has meaningful tests */
 	hasTests: boolean;
 }
@@ -62,11 +66,11 @@ export interface RunInRepoOptions {
 	/** Dependency overrides */
 	overrides: Record<string, string>;
 	/** Build command */
-	build?: string;
+	build?: CommandConfig;
 	/** Type-check command or false to skip */
-	typeCheck?: string | false;
+	typeCheck?: CommandConfig | false;
 	/** Test command or false to skip */
-	test?: string | false;
+	test?: CommandConfig | false;
 }
 
 export interface Incompatibility {

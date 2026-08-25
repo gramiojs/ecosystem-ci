@@ -32,6 +32,7 @@ export const packages: Record<string, PackageInfo> = {
 	"@gramio/storage": {
 		name: "@gramio/storage",
 		repo: "gramiojs/storages",
+		branch: "master",
 		dir: "packages/core",
 		layer: 0,
 		deps: [],
@@ -51,6 +52,7 @@ export const packages: Record<string, PackageInfo> = {
 	"@gramio/format": {
 		name: "@gramio/format",
 		repo: "gramiojs/format",
+		branch: "master",
 		layer: 1,
 		deps: ["@gramio/types"],
 		peerDeps: [],
@@ -71,6 +73,25 @@ export const packages: Record<string, PackageInfo> = {
 		deps: ["@gramio/types"],
 		peerDeps: [],
 		hasTests: true,
+	},
+	wrappergram: {
+		name: "wrappergram",
+		repo: "gramiojs/wrappergram",
+		layer: 1,
+		deps: ["@gramio/types"],
+		peerDeps: [],
+		hasTests: true,
+	},
+	"@gramio/tdlight": {
+		name: "@gramio/tdlight",
+		repo: "gramiojs/tdlight",
+		layer: 1,
+		deps: [],
+		peerDeps: ["@gramio/types"],
+		build: "bun run build",
+		typeCheck: "bun run test",
+		test: false,
+		hasTests: false,
 	},
 
 	// ── Layer 2: Main framework ──────────────────────────────────────
@@ -132,14 +153,21 @@ export const packages: Record<string, PackageInfo> = {
 		peerDeps: ["gramio"],
 		hasTests: true,
 	},
-	"@gramio/devtools": {
-		name: "@gramio/devtools",
-		repo: "gramiojs/devtools",
+	"@gramio/onboarding": {
+		name: "@gramio/onboarding",
+		repo: "gramiojs/onboarding",
 		layer: 3,
-		deps: [],
+		deps: ["@gramio/storage", "@gramio/views"],
 		peerDeps: ["gramio"],
-		hasTests: false,
-		test: false,
+		hasTests: true,
+	},
+	"@gramio/rate-limit": {
+		name: "@gramio/rate-limit",
+		repo: "gramiojs/rate-limiter",
+		layer: 3,
+		deps: ["@gramio/storage"],
+		peerDeps: ["gramio"],
+		hasTests: true,
 	},
 	"@gramio/posthog": {
 		name: "@gramio/posthog",
@@ -153,11 +181,11 @@ export const packages: Record<string, PackageInfo> = {
 	"@gramio/jsx": {
 		name: "@gramio/jsx",
 		repo: "gramiojs/jsx",
+		dir: "packages/jsx",
 		layer: 3,
 		deps: ["@gramio/types"],
 		peerDeps: ["gramio"],
-		hasTests: false,
-		test: false,
+		hasTests: true,
 	},
 	"@gramio/views": {
 		name: "@gramio/views",
@@ -172,24 +200,33 @@ export const packages: Record<string, PackageInfo> = {
 	"@gramio/storage-redis": {
 		name: "@gramio/storage-redis",
 		repo: "gramiojs/storages",
+		branch: "master",
 		dir: "packages/redis",
 		layer: 4,
 		deps: ["@gramio/storage"],
 		peerDeps: [],
+		// pkgroll currently tries to bundle Bun's ambient `bun` declarations.
+		// Ecosystem compatibility only needs the source typecheck plus tests.
+		build: "bunx tsc --noEmit",
+		typeCheck: false,
 		hasTests: true,
 	},
 	"@gramio/storage-sqlite": {
 		name: "@gramio/storage-sqlite",
 		repo: "gramiojs/storages",
+		branch: "master",
 		dir: "packages/sqlite",
 		layer: 4,
 		deps: ["@gramio/storage"],
 		peerDeps: [],
+		// Keep Bun and Node's node:sqlite suites on their native runtimes.
+		test: ["bun test tests/index.test.ts", "node --test tests/node.test.ts"],
 		hasTests: true,
 	},
 	"@gramio/storage-cloudflare": {
 		name: "@gramio/storage-cloudflare",
 		repo: "gramiojs/storages",
+		branch: "master",
 		dir: "packages/cloudflare",
 		layer: 4,
 		deps: ["@gramio/storage"],
@@ -225,9 +262,7 @@ export function resolveDownstream(pkg: string): PackageInfo[] {
 /**
  * Group packages by layer number, sorted ascending.
  */
-export function groupByLayer(
-	pkgs: PackageInfo[],
-): Map<number, PackageInfo[]> {
+export function groupByLayer(pkgs: PackageInfo[]): Map<number, PackageInfo[]> {
 	const grouped = new Map<number, PackageInfo[]>();
 	for (const pkg of pkgs) {
 		const layer = grouped.get(pkg.layer) ?? [];

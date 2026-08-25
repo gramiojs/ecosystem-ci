@@ -1,18 +1,23 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { PackageInfo, RunInRepoOptions, StepStatus, SuiteResult } from "./types.ts";
+import type {
+	CommandConfig,
+	PackageInfo,
+	RunInRepoOptions,
+	StepStatus,
+	SuiteResult,
+} from "./types.ts";
 
-const WORK_DIR = path.join(process.cwd(), ".work");
+const WORK_DIR = path.resolve(
+	process.env.GRAMIO_ECOSYSTEM_WORK_DIR ?? path.join(process.cwd(), ".work"),
+);
 
 /**
  * Shallow-clone a GitHub repo. Returns the path to the cloned directory.
  * If the repo was already cloned (e.g., storages monorepo), reuses it.
  */
-export async function cloneRepo(
-	repo: string,
-	branch: string,
-): Promise<string> {
+export async function cloneRepo(repo: string, branch: string): Promise<string> {
 	const repoName = repo.split("/")[1];
 	const targetDir = path.join(WORK_DIR, repoName);
 
@@ -44,17 +49,15 @@ export async function cloneRepo(
  */
 export async function buildFromSource(
 	packageDir: string,
-	buildCmd?: string,
+	buildCmd?: CommandConfig,
 ): Promise<string> {
 	console.log(`  [build] ${packageDir}`);
 
 	// Install deps first
-	await runCommand("bun", ["install"], packageDir);
+	await installDependencies(packageDir);
 
 	// Build
-	const cmd = buildCmd ?? "bunx pkgroll";
-	const [bin, ...args] = cmd.split(" ");
-	await runCommand(bin, args, packageDir);
+	await runConfiguredCommands(buildCmd ?? "bunx pkgroll", packageDir);
 
 	return packageDir;
 }
@@ -109,12 +112,40 @@ async function runCommand(
 	]);
 
 	if (exitCode !== 0) {
+		const output = [stderr, stdout].filter(Boolean).join("\n");
 		throw new Error(
-			`Command "${bin} ${args.join(" ")}" failed (exit ${exitCode}):\n${stderr || stdout}`,
+			`Command "${bin} ${args.join(" ")}" failed (exit ${exitCode}):\n${output}`,
 		);
 	}
 
 	return stdout;
+}
+
+async function runConfiguredCommands(
+	configured: CommandConfig,
+	cwd: string,
+): Promise<void> {
+	const commands = Array.isArray(configured) ? configured : [configured];
+	for (const command of commands) {
+		const [bin, ...args] = command.split(" ");
+		await runCommand(bin, args, cwd);
+	}
+}
+
+async function installDependencies(packageDir: string): Promise<void> {
+	try {
+		await runCommand("bun", ["install"], packageDir);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		if (!message.includes("failed copying files from cache to destination")) {
+			throw error;
+		}
+
+		console.log(
+			"  [install] retrying after a transient Bun cache copy failure",
+		);
+		await runCommand("bun", ["install"], packageDir);
+	}
 }
 
 /**
@@ -129,8 +160,7 @@ async function runStep(
 		console.log(`  [${name}] PASS`);
 		return { status: "pass" };
 	} catch (e) {
-		const msg =
-			e instanceof Error ? e.message : String(e);
+		const msg = e instanceof Error ? e.message : String(e);
 		const truncated = msg.slice(0, 500);
 		console.log(`  [${name}] FAIL: ${truncated}`);
 		return { status: "fail", error: truncated };
@@ -171,9 +201,7 @@ export async function runInRepo(
 		return result;
 	}
 
-	const packageDir = options.dir
-		? path.join(repoDir, options.dir)
-		: repoDir;
+	const packageDir = options.dir ? path.join(repoDir, options.dir) : repoDir;
 
 	// Apply overrides
 	try {
@@ -189,7 +217,7 @@ export async function runInRepo(
 
 	// Step 1: Install
 	const installResult = await runStep("install", async () => {
-		await runCommand("bun", ["install"], packageDir);
+		await installDependencies(packageDir);
 	});
 	result.install = installResult.status;
 	if (installResult.error) result.errors.push(installResult.error);
@@ -201,8 +229,7 @@ export async function runInRepo(
 	// Step 2: Build
 	const buildCmd = options.build ?? pkgInfo.build ?? "bunx pkgroll";
 	const buildResult = await runStep("build", async () => {
-		const [bin, ...args] = buildCmd.split(" ");
-		await runCommand(bin, args, packageDir);
+		await runConfiguredCommands(buildCmd, packageDir);
 	});
 	result.build = buildResult.status;
 	if (buildResult.error) result.errors.push(buildResult.error);
@@ -218,8 +245,7 @@ export async function runInRepo(
 	} else {
 		const cmd = typeCheckCmd ?? "bunx tsc --noEmit";
 		const typeCheckResult = await runStep("type-check", async () => {
-			const [bin, ...args] = cmd.split(" ");
-			await runCommand(bin, args, packageDir);
+			await runConfiguredCommands(cmd, packageDir);
 		});
 		result.typeCheck = typeCheckResult.status;
 		if (typeCheckResult.error) result.errors.push(typeCheckResult.error);
@@ -232,8 +258,7 @@ export async function runInRepo(
 	} else {
 		const cmd = testCmd ?? "bun test";
 		const testResult = await runStep("test", async () => {
-			const [bin, ...args] = cmd.split(" ");
-			await runCommand(bin, args, packageDir);
+			await runConfiguredCommands(cmd, packageDir);
 		});
 		result.test = testResult.status;
 		if (testResult.error) result.errors.push(testResult.error);
